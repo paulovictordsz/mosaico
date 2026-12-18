@@ -4,19 +4,21 @@ import AppKit
 final class LayoutCell: NSView {
     static let size = NSSize(width: 62, height: 46)
     private let index: Int
-    private let root: Node
+    private let root: Node?
     private let onPick: (Int) -> Void
     private var hot = false { didSet { needsDisplay = true } }
 
-    init(index: Int, preset: Preset, onPick: @escaping (Int) -> Void) {
+    /// `preset` nil: a célula "+" que abre o editor de desenhos.
+    init(index: Int, preset: Preset?, onPick: @escaping (Int) -> Void) {
         self.index = index
-        self.root = preset.build()
+        self.root = preset?.build()
         self.onPick = onPick
         super.init(frame: NSRect(origin: .zero, size: LayoutCell.size))
-        toolTip = index < 9 ? "\(preset.title)  (⌃⌥⌘\(index + 1))" : preset.title
+        let title = preset?.title ?? "Criar ou editar desenhos…"
+        toolTip = preset != nil && index < 9 ? "\(title)  (⌃⌥⌘\(index + 1))" : title
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel(preset.title)
+        setAccessibilityLabel(title)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -28,8 +30,24 @@ final class LayoutCell: NSView {
             NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 7, yRadius: 7).fill()
         }
+        let color = hot ? NSColor.controlAccentColor : NSColor.labelColor.withAlphaComponent(0.72)
+        guard let root else {
+            // Célula "+": contorno tracejado com um sinal de mais.
+            let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 10.75, dy: 9.75), xRadius: 2.5, yRadius: 2.5)
+            color.setStroke()
+            box.lineWidth = 1.5
+            box.setLineDash([3, 2.5], count: 2, phase: 0)
+            box.stroke()
+            let plus = NSBezierPath()
+            plus.move(to: CGPoint(x: bounds.midX - 5, y: bounds.midY)); plus.line(to: CGPoint(x: bounds.midX + 5, y: bounds.midY))
+            plus.move(to: CGPoint(x: bounds.midX, y: bounds.midY - 5)); plus.line(to: CGPoint(x: bounds.midX, y: bounds.midY + 5))
+            plus.lineWidth = 1.8
+            plus.lineCapStyle = .round
+            plus.stroke()
+            return
+        }
         root.layout(in: bounds.insetBy(dx: 10, dy: 9), gap: 2.5)
-        (hot ? NSColor.controlAccentColor : NSColor.labelColor.withAlphaComponent(0.72)).setFill()
+        color.setFill()
         for leaf in root.leaves {
             NSBezierPath(roundedRect: leaf.frame, xRadius: 2.5, yRadius: 2.5).fill()
         }
@@ -56,10 +74,14 @@ final class LayoutCell: NSView {
 }
 
 /// Grade com todos os desenhos, usada como item do menu.
-func makeLayoutPicker(onPick: @escaping (Int) -> Void) -> NSView {
+/// `onEdit`: se houver, a grade termina com uma célula "+" que abre o editor de desenhos.
+func makeLayoutPicker(onPick: @escaping (Int) -> Void, onEdit: (() -> Void)? = nil) -> NSView {
     let columns = 4
     let pad: CGFloat = 12
-    let rows = Int((Double(presets.count) / Double(columns)).rounded(.up))
+    let layouts = allLayouts()
+    var cells: [Preset?] = layouts
+    if onEdit != nil { cells.append(nil) }
+    let rows = Int((Double(cells.count) / Double(columns)).rounded(.up))
     let width = pad * 2 + CGFloat(columns) * LayoutCell.size.width
     let titleH: CGFloat = 22, hintH: CGFloat = 20
     let height = titleH + CGFloat(rows) * LayoutCell.size.height + hintH + 6
@@ -74,8 +96,8 @@ func makeLayoutPicker(onPick: @escaping (Int) -> Void) -> NSView {
     }
     // A view do menu tem a origem embaixo: o título vai no topo.
     label("Escolha o desenho desta tela", y: height - titleH, h: 16, color: .secondaryLabelColor)
-    for (i, p) in presets.enumerated() {
-        let cell = LayoutCell(index: i, preset: p, onPick: onPick)
+    for (i, p) in cells.enumerated() {
+        let cell = LayoutCell(index: i, preset: p, onPick: p == nil ? { _ in onEdit?() } : onPick)
         let row = i / columns, col = i % columns
         cell.setFrameOrigin(NSPoint(x: pad + CGFloat(col) * LayoutCell.size.width,
                                     y: height - titleH - CGFloat(row + 1) * LayoutCell.size.height))

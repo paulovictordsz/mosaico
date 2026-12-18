@@ -238,6 +238,8 @@ func removeLeaf(_ leaf: Node, from root: Node) -> Node? {
 struct Preset {
     let title: String
     let build: () -> Node
+    /// Vazio nos desenhos que vêm com o app; "c.<id>" nos criados pelo usuário.
+    var key: String = ""
 }
 
 private func leaf() -> Node { Node() }
@@ -280,6 +282,15 @@ func runSelfTest() -> Bool {
         if !cond { ok = false; print("FALHOU: \(msg)") }
     }
     let rect = CGRect(x: 100, y: 50, width: 1717, height: 911)
+    check(Node.decode(["a": "H", "r": [0.5, 0.6], "c": [[:], [:]]]) == nil, "desenho com proporções inválidas foi aceito")
+    check(Node.decode(["a": "H", "r": [1.0], "c": [[:]]]) == nil, "desenho com uma zona só numa divisão foi aceito")
+    for p in presets {
+        // Salvar e reabrir um desenho devolve o mesmo formato e as mesmas proporções.
+        let original = p.build()
+        if let first = original.splits.first { first.ratios[0] += 0.1; first.ratios[1] -= 0.1 }
+        let copy = Node.decode(original.encoded)
+        check(copy?.shape == original.shape && copy?.savedRatios == original.savedRatios, "\(p.title): não reabre igual")
+    }
     for p in presets {
         let root = p.build()
         root.layout(in: rect, gap: tileGap)

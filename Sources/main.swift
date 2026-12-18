@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var loginItem: NSMenuItem!
     private var updateItem: NSMenuItem!
     private var checkItem: NSMenuItem!
+    private var pickerItem: NSMenuItem!
+    private lazy var editor = EditorController { [weak self] in self?.rebuildPicker() }
     private let updater = Updater()
     private lazy var welcome = WelcomeController { [weak self] i in self?.applyPreset(i) }
     private var dragController: DragController?
@@ -151,9 +153,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         permissionItem.target = self
         menu.addItem(permissionItem)
 
-        let picker = NSMenuItem()
-        picker.view = makeLayoutPicker { [weak self] i in self?.applyPreset(i) }
-        menu.addItem(picker)
+        pickerItem = NSMenuItem()
+        rebuildPicker()
+        menu.addItem(pickerItem)
+        let edit = NSMenuItem(title: "Criar ou editar desenhos…", action: #selector(showEditor), keyEquivalent: "")
+        edit.target = self
+        menu.addItem(edit)
 
         menu.addItem(.separator())
         func action(_ title: String, _ sel: Selector, _ key: String) -> NSMenuItem {
@@ -219,6 +224,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for item in layoutActionItems { item.isEnabled = active }
     }
 
+    private func rebuildPicker() {
+        pickerItem.view = makeLayoutPicker(onPick: { [weak self] i in self?.applyPreset(i) },
+                                           onEdit: { [weak self] in self?.showEditor() })
+    }
+
+    @objc private func showEditor() { editor.show() }
+
     // MARK: Ações
 
     private var currentMosaic: Mosaic? {
@@ -255,9 +267,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard let screen = NSScreen.underMouse else { return }
         let id = MosaicKey.current(screen.displayID)
-        let root = presets[index].build()
+        let layouts = allLayouts()
+        guard layouts.indices.contains(index) else { return }
+        let root = layouts[index].build()
         // Proporções que o usuário deixou da última vez neste desenho.
-        let ratiosKey = "ratios.\(index)"
+        let ratiosKey = layouts[index].key.isEmpty ? "ratios.\(index)" : "ratios.\(layouts[index].key)"
         if let saved = UserDefaults.standard.array(forKey: ratiosKey) as? [[Double]] { root.restoreRatios(saved) }
         let presetShape = root.shape
         let zones = root.leaves
@@ -590,10 +604,21 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-demo"), CommandLine.ar
 if let i = CommandLine.arguments.firstIndex(of: "--render-picker"), CommandLine.arguments.count > i + 1 {
     // Diagnóstico: grava a grade do menu como imagem.
     _ = NSApplication.shared
-    let v = makeLayoutPicker { _ in }
+    let v = makeLayoutPicker(onPick: { _ in }, onEdit: {})
     let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
     v.cacheDisplay(in: v.bounds, to: rep)
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+    exit(0)
+}
+
+if let i = CommandLine.arguments.firstIndex(of: "--render-editor"), CommandLine.arguments.count > i + 1 {
+    // Diagnóstico: monta um desenho no editor pelos mesmos comandos dos botões e grava a janela como imagem.
+    _ = NSApplication.shared
+    let e = EditorController {}
+    // (ação, zona): 0 divide lado a lado, 1 divide em cima/embaixo, 2 remove.
+    let data = e.snapshot(steps: [(0, 1), (1, 2), (1, 0), (2, 1)])
+    print("formato:", e.currentShape)
+    try? data?.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
     exit(0)
 }
 
