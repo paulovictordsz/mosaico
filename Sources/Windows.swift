@@ -10,6 +10,21 @@ private func _CGSDefaultConnection() -> Int32
 @_silgen_name("CGSSetConnectionProperty")
 private func CGSSetConnectionProperty(_ cid: Int32, _ target: Int32, _ key: CFString, _ value: CFTypeRef) -> Int32
 
+@_silgen_name("CGSCopyManagedDisplaySpaces")
+private func CGSCopyManagedDisplaySpaces(_ cid: Int32) -> CFArray
+
+/// A área de trabalho (Space) que está à vista em cada tela agora.
+/// Devolve 0 se o sistema não informar; aí o app trata a tela como uma área só.
+func currentSpace(of display: CGDirectDisplayID) -> UInt64 {
+    guard let list = CGSCopyManagedDisplaySpaces(_CGSDefaultConnection()) as? [[String: Any]] else { return 0 }
+    let uuid = CGDisplayCreateUUIDFromDisplayID(display).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String }
+    // Com "Telas têm Spaces separados" desligado, só existe a entrada "Main".
+    let entry = list.first { ($0["Display Identifier"] as? String) == uuid }
+        ?? list.first { ($0["Display Identifier"] as? String) == "Main" }
+    guard let current = entry?["Current Space"] as? [String: Any] else { return 0 }
+    return (current["id64"] as? NSNumber)?.uint64Value ?? (current["ManagedSpaceID"] as? NSNumber)?.uint64Value ?? 0
+}
+
 /// Permite trocar o cursor (setas de redimensionar) mesmo com outro app em primeiro plano.
 func allowCursorInBackground() {
     let cid = _CGSDefaultConnection()

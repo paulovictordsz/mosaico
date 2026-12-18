@@ -30,9 +30,18 @@ private func addHotKey(_ keyCode: Int, _ action: @escaping () -> Void) {
 
 // MARK: - App
 
+/// Cada área de trabalho de cada tela tem o seu próprio mosaico.
+struct MosaicKey: Hashable {
+    let display: CGDirectDisplayID
+    let space: UInt64
+    static func current(_ display: CGDirectDisplayID) -> MosaicKey {
+        MosaicKey(display: display, space: currentSpace(of: display))
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
-    private var mosaics: [CGDirectDisplayID: Mosaic] = [:]
+    private var mosaics: [MosaicKey: Mosaic] = [:]
     private var permissionItem: NSMenuItem!
     private var barsItem: NSMenuItem!
     private var loginItem: NSMenuItem!
@@ -110,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 print("itens do menu:", self?.statusItem.menu?.items.count ?? 0)
                 print("acessibilidade:", AXIsProcessTrusted())
                 print("stage manager:", stageManagerEnabled)
-                print("telas:", NSScreen.screens.map { "\($0.displayID) \($0.tilingRect)" })
+                print("telas:", NSScreen.screens.map { "\($0.displayID) \($0.tilingRect) area \(currentSpace(of: $0.displayID))" })
                 exit(0)
             }
             return
@@ -214,7 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var currentMosaic: Mosaic? {
         guard let screen = NSScreen.underMouse else { return nil }
-        return mosaics[screen.displayID]
+        return mosaics[.current(screen.displayID)]
     }
 
     @objc private func rotateChosen() { currentMosaic?.rotate() }
@@ -223,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func undoCurrent() {
         guard let m = currentMosaic else { return }
-        mosaics[m.displayID] = nil
+        mosaics[.current(m.displayID)] = nil
         m.dissolve(restore: true)
     }
 
@@ -245,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         guard let screen = NSScreen.underMouse else { return }
-        let id = screen.displayID
+        let id = MosaicKey.current(screen.displayID)
         let root = presets[index].build()
         // Proporções que o usuário deixou da última vez neste desenho.
         let ratiosKey = "ratios.\(index)"
@@ -258,7 +267,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let old = mosaics[id]
         let oldLeaves = old?.root.leaves ?? []
         var tiles = (oldLeaves.compactMap { $0.tile } + oldLeaves.flatMap { $0.under }).filter { $0.isAlive }
-        tiles += candidateTiles(in: flip(screen.frame), excluding: Set(tiles.map { $0.id }),
+        // Janelas que já pertencem ao mosaico de outra área de trabalho não entram neste.
+        let taken = Set(mosaics.values.flatMap { $0.tiles }.map { $0.id })
+        tiles += candidateTiles(in: flip(screen.frame), excluding: taken.union(tiles.map { $0.id }),
                                 limit: max(0, zones.count - tiles.count))
         guard !tiles.isEmpty else {
             alert("Nenhuma janela para organizar",
@@ -282,6 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let root = mosaic?.root, root.shape == presetShape else { return }
             UserDefaults.standard.set(root.savedRatios, forKey: ratiosKey)
         }
+        mosaic.isSpaceActive = { MosaicKey.current(id.display) == id }
         mosaics[id] = mosaic
         mosaic.apply(force: true)
         mosaic.fixOrdering()

@@ -161,6 +161,8 @@ final class Mosaic {
     var onEmpty: (() -> Void)?
     /// Chamado quando o usuário termina de mudar as proporções.
     var onLayoutChanged: (() -> Void)?
+    /// A área de trabalho deste mosaico é a que está à vista na tela dele?
+    var isSpaceActive: () -> Bool = { true }
 
     /// `root` já vem com as janelas nas zonas.
     init(screen: NSScreen, root: Node, rect: CGRect? = nil) {
@@ -446,7 +448,7 @@ final class Mosaic {
     func fixOrdering() {
         let order = onScreenWindows().map { $0.id }
         let tileIDs = Set(tiles.map { $0.id })
-        guard let lowestIndex = order.lastIndex(where: { tileIDs.contains($0) }) else {
+        guard isSpaceActive(), let lowestIndex = order.lastIndex(where: { tileIDs.contains($0) }) else {
             // Nenhuma janela do mosaico à vista (outra área de trabalho, apps ocultos):
             // o fundo e as divisórias somem junto e voltam quando as janelas voltarem.
             if backdrop.isVisible { backdrop.orderOut(nil) }

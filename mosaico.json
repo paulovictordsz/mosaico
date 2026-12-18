@@ -1,6 +1,6 @@
 {
-  "build": 6,
-  "version": "1.6",
-  "url": "https://github.com/paulovictordsz/mosaico/releases/download/v1.6/Mosaico-1.6.zip",
-  "notes": "O fundo preto e as divisórias não aparecem mais como janela no Mission Control."
+  "build": 7,
+  "version": "1.7",
+  "url": "https://github.com/paulovictordsz/mosaico/releases/download/v1.7/Mosaico-1.7.zip",
+  "notes": "Cada área de trabalho agora tem o seu próprio mosaico: monte um desenho diferente em cada uma, sem precisar desfazer o anterior."
 }
