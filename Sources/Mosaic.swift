@@ -17,7 +17,8 @@ private func makePanel(_ frame: CGRect) -> OverlayPanel {
     p.hasShadow = false
     p.level = .normal
     p.animationBehavior = .none
-    p.collectionBehavior = [.managed, .ignoresCycle, .fullScreenNone]
+    // .transient: não aparece como janela no Mission Control nem no alternador de apps.
+    p.collectionBehavior = [.transient, .ignoresCycle, .fullScreenNone]
     return p
 }
 
@@ -182,7 +183,8 @@ final class Mosaic {
 
     var zoneFrames: [CGRect] { root.leaves.map { $0.frame } }
 
-    var isOnActiveSpace: Bool { !backdrop.isVisible || backdrop.isOnActiveSpace }
+    /// O mosaico está à vista (há fundo na tela) ou ainda não foi mostrado.
+    var isOnActiveSpace: Bool { backdrop.isVisible }
 
     private var screen: NSScreen? {
         NSScreen.screens.first { $0.displayID == displayID }
@@ -444,8 +446,13 @@ final class Mosaic {
     func fixOrdering() {
         let order = onScreenWindows().map { $0.id }
         let tileIDs = Set(tiles.map { $0.id })
-        guard let lowestIndex = order.lastIndex(where: { tileIDs.contains($0) }) else { return }
-        if backdrop.isVisible && !backdrop.isOnActiveSpace { return }
+        guard let lowestIndex = order.lastIndex(where: { tileIDs.contains($0) }) else {
+            // Nenhuma janela do mosaico à vista (outra área de trabalho, apps ocultos):
+            // o fundo e as divisórias somem junto e voltam quando as janelas voltarem.
+            if backdrop.isVisible { backdrop.orderOut(nil) }
+            for d in dividers where d.isVisible { d.orderOut(nil) }
+            return
+        }
 
         guard let topIndex = order.firstIndex(where: { tileIDs.contains($0) }) else { return }
         // Fundo logo atrás da janela mais ao fundo; divisórias logo à frente da janela

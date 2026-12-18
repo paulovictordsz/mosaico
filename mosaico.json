@@ -1,6 +1,6 @@
 {
-  "build": 5,
-  "version": "1.5",
-  "url": "https://github.com/paulovictordsz/mosaico/releases/download/v1.5/Mosaico-1.5.zip",
-  "notes": "Primeira versão pública: desenhos, encaixe por arrasto, divisórias e atualização automática."
+  "build": 6,
+  "version": "1.6",
+  "url": "https://github.com/paulovictordsz/mosaico/releases/download/v1.6/Mosaico-1.6.zip",
+  "notes": "O fundo preto e as divisórias não aparecem mais como janela no Mission Control."
 }
